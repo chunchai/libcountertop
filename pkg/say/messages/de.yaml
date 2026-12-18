@@ -2072,6 +2072,7 @@ music:
     radio: Radiosender
     track: Titel
   library: Mediathek
+  mine: Hier
   next: Als Nächstes abspielen
   none: Keine Music-Assistant-Lautsprecher
   nothing: Hier ist nichts

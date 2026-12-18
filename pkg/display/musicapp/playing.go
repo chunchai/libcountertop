@@ -88,7 +88,7 @@ func (a *App) chip(w *gogui.Window, s *musicassistant.Speaker, n int) gogui.View
 	glyph.Color = st.Color
 	content := []gogui.View{
 		gogui.Label(icons.Glyph(icons.Named("mdi:speaker")), glyph),
-		gogui.Label(widgets.Ellipsize(w, s.Name, st, reach*6), st),
+		gogui.Label(widgets.Ellipsize(w, label(s), st, reach*6), st),
 	}
 	if n > 1 {
 		content = append(content, gogui.Label(icons.Glyph(icons.Named("mdi:menu-down")), glyph))

@@ -2078,6 +2078,7 @@ music:
     radio: Radio station
     track: Track
   library: Library
+  mine: Here
   next: Play next
   none: No Music Assistant speakers
   nothing: Nothing here
