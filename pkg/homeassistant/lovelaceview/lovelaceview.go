@@ -618,13 +618,17 @@ func (v *View) frame(f compositor.Frame) {
 		v.failed, v.healing = false, false
 	}
 	v.mu.Unlock()
-	damage := f.Damage
-	if healed {
-		damage = []image.Rectangle{image.Rect(0, 0, f.Width, f.Height)}
-	}
-	for _, r := range damage {
-		if !r.Empty() {
-			v.live.WriteBGRA(f.Width, f.Height, r, f.Pixels, f.Stride)
+	if f.Graphic != nil {
+		v.live.Show(f.Graphic)
+	} else {
+		damage := f.Damage
+		if healed {
+			damage = []image.Rectangle{image.Rect(0, 0, f.Width, f.Height)}
+		}
+		for _, r := range damage {
+			if !r.Empty() {
+				v.live.WriteBGRA(f.Width, f.Height, r, f.Pixels, f.Stride)
+			}
 		}
 	}
 	v.mu.Lock()

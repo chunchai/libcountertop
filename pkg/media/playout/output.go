@@ -46,8 +46,13 @@ type Output struct {
 	sess     *playback.Session
 	note     string
 	sessArt  picture
-	backdrop *image.RGBA
+	backdrop backdrop
 	standby  *standby
+}
+
+type backdrop struct {
+	src           string
+	width, height int
 }
 
 type picture struct {
@@ -277,7 +282,7 @@ func (o *Output) dropHanded() {
 func (o *Output) Attend(s *playback.Session) {
 	o.mu.Lock()
 	if s != o.sess {
-		o.backdrop = nil
+		o.backdrop = backdrop{}
 	}
 	o.sess = s
 	if s == nil {
@@ -327,17 +332,17 @@ func (o *Output) fail(err error, unseen bool) {
 	o.options.Media().Changed()
 }
 
-func (o *Output) Backdrop(img *image.RGBA) {
+func (o *Output) Backdrop(src string, width, height int) {
 	o.mu.Lock()
 	if o.sess == nil || !o.sess.Pictured {
 		o.mu.Unlock()
 		return
 	}
-	o.backdrop = img
+	o.backdrop = backdrop{src: src, width: width, height: height}
 	idle := o.cur == nil && o.note == ""
 	o.mu.Unlock()
 	if screen := o.options.Screen; screen != nil && idle {
-		screen.Backdrop(img)
+		screen.Backdrop(src, width, height)
 	}
 }
 
@@ -953,8 +958,8 @@ func (b *standby) Open() bool {
 		note = say.F("cast.starting", map[string]any{"Name": s.Label})
 	}
 	screen.Standby(b, note, art.raw, art.id)
-	if back != nil && !failed {
-		screen.Backdrop(back)
+	if back.src != "" && !failed {
+		screen.Backdrop(back.src, back.width, back.height)
 	}
 	return true
 }

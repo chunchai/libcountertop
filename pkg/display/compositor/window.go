@@ -9,6 +9,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/display/compositor/internal/wayland"
 	"github.com/ygelfand/libcountertop/pkg/display/compositor/internal/wire"
 	"github.com/ygelfand/libcountertop/pkg/display/compositor/internal/xdg"
+	"github.com/ygelfand/libcountertop/pkg/display/graphicbuffer"
 	"github.com/ygelfand/libcountertop/pkg/hook"
 )
 
@@ -16,6 +17,7 @@ import (
 type Frame struct {
 	Pixels        []byte
 	Stride        int
+	Graphic       *graphicbuffer.Buffer
 	Width, Height int
 	Damage        []image.Rectangle
 }

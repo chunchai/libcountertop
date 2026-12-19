@@ -38,6 +38,7 @@ type HostOptions struct {
 	Screen      func() (width, height int)
 	WatchZone   func(changed func()) func()
 	Tuning      *Tuning
+	Driver      Driver
 }
 
 type Host struct {
@@ -195,6 +196,7 @@ func (h *Host) run(ctx context.Context) error {
 			Display:     socket,
 			Args:        args,
 			Nameservers: h.o.Nameservers,
+			Driver:      h.o.Driver,
 		})
 		if ctx.Err() == nil {
 			slog.Warn("the cast engine stopped", "err", err)

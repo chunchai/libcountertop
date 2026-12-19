@@ -20,6 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/ygelfand/libcountertop/pkg/display/compositor"
+	"github.com/ygelfand/libcountertop/pkg/display/gogui"
 	"github.com/ygelfand/libcountertop/pkg/display/surface"
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
 	"github.com/ygelfand/libcountertop/pkg/media/cast/engine"
@@ -91,6 +92,7 @@ type Receiver struct {
 	tracing      atomic.Bool
 	window       *compositor.Window
 	unframe      func()
+	backdrop     *gogui.Live
 	ads          adBreaks
 	media        *bridge
 	keys         *keyring
@@ -105,7 +107,7 @@ func New(env cast.Env, o Options) *Receiver {
 	if o.BusPort == 0 {
 		o.BusPort = DefaultBusPort
 	}
-	r := &Receiver{env: env, o: o}
+	r := &Receiver{env: env, o: o, backdrop: gogui.NewLive(Name)}
 	r.media = &bridge{r: r}
 	r.keys = &keyring{r: r}
 	r.sponsor = &sponsor{r: r}
@@ -386,23 +388,16 @@ func (r *Receiver) framed(back playback.Backdrop, f compositor.Frame) {
 	r.mu.Lock()
 	casting := r.app.SessionID != ""
 	r.mu.Unlock()
-	if casting {
-		back.Backdrop(rgba(f))
+	if !casting {
+		return
 	}
-}
-
-func rgba(f compositor.Frame) *image.RGBA {
-	out := image.NewRGBA(image.Rect(0, 0, f.Width, f.Height))
-	for y := range f.Height {
-		src := f.Pixels[y*f.Stride:]
-		dst := out.Pix[y*out.Stride:]
-		for x := range f.Width {
-			p := src[4*x:]
-			d := dst[4*x:]
-			d[0], d[1], d[2], d[3] = p[2], p[1], p[0], 0xff
-		}
+	if f.Graphic != nil {
+		r.backdrop.Show(f.Graphic)
+	} else {
+		whole := image.Rect(0, 0, f.Width, f.Height)
+		r.backdrop.WriteBGRA(f.Width, f.Height, whole, f.Pixels, f.Stride)
 	}
-	return out
+	back.Backdrop(r.backdrop.Src(), f.Width, f.Height)
 }
 
 func firstOf(values ...string) string {
