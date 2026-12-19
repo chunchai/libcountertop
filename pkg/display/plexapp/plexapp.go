@@ -162,7 +162,7 @@ func (a *App) home(w *gogui.Window) gogui.View {
 	case !loaded:
 		return note(say.T("home.loading"))
 	case err != nil && len(hubs) == 0:
-		return note(say.T("plex.unreachable"))
+		return a.unreachable()
 	case len(hubs) == 0:
 		return note(say.T("plex.empty"))
 	}

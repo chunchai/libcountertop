@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ygelfand/libcountertop/pkg/audio/mix"
 	"github.com/ygelfand/libcountertop/pkg/audio/sound"
 	"github.com/ygelfand/libcountertop/pkg/audio/tone"
 	"github.com/ygelfand/libcountertop/pkg/media/nowplaying"
@@ -35,6 +36,7 @@ func (*speaker) DuckMedia(bool)                             {}
 func (*speaker) SetActive(bool)                             {}
 func (*speaker) Chime(schema.Stream, float64, ...tone.Note) {}
 func (*speaker) Overlay(schema.Stream, []int16)             {}
+func (*speaker) Lane(schema.Stream) mix.Lane                { return mix.Lane{} }
 func (*speaker) PlayVoice([]int16)                          {}
 
 type volume struct{}

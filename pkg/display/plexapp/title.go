@@ -40,7 +40,7 @@ func (a *App) titled(w *gogui.Window) gogui.View {
 	case !loaded:
 		return note(say.T("home.loading"))
 	case err != nil:
-		return note(say.T("plex.unreachable"))
+		return a.unreachable()
 	}
 	width := widgets.PageWidth(w)
 	vw, vh := w.WindowSize()
@@ -238,7 +238,7 @@ func (a *App) inside(w *gogui.Window, it plex.Item) gogui.View {
 	case !loaded:
 		return note(say.T("home.loading"))
 	case err != nil:
-		return note(say.T("plex.unreachable"))
+		return a.unreachable()
 	case len(kids) == 0:
 		return note(say.T("plex.empty"))
 	}
