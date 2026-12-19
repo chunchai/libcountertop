@@ -82,7 +82,7 @@ func TestAFailedLoadIsTriedAgain(t *testing.T) {
 		return nil, 0, errors.New("server did not answer")
 	}
 
-	load(s, which, get)
+	_, _, _ = load(s, which, get)
 	<-loaded
 	if _, done, err := load(s, which, get); !done || err == nil || calls != 1 {
 		t.Fatalf("right after a failure: loaded %v, err %v, calls %d", done, err, calls)
@@ -91,7 +91,7 @@ func TestAFailedLoadIsTriedAgain(t *testing.T) {
 	s.mu.Lock()
 	s.details["305861"].at = time.Now().Add(-retryAfter - time.Second)
 	s.mu.Unlock()
-	load(s, which, get)
+	_, _, _ = load(s, which, get)
 	<-loaded
 	if calls != 2 {
 		t.Fatalf("a failure older than %v was not tried again: calls %d", retryAfter, calls)
