@@ -327,9 +327,6 @@ func (r *surfaceRequests) Commit() {
 	r.s.damage = r.s.damage[:0]
 	frames := slices.Clone(r.s.frames)
 	r.s.frames = r.s.frames[:0]
-	if w := r.s.window; w != nil && w.hold(frames) {
-		return
-	}
 	r.cl.answer(frames)
 }
 

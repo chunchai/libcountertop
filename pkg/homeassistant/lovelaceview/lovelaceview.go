@@ -104,12 +104,12 @@ func (v *View) SetShown(shown bool) {
 
 func show(page *engine.Page, shown bool) {
 	if shown {
-		page.Window.Resume()
+		_ = page.Show()
 		_ = page.Call("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true})
 		return
 	}
 	_ = page.Call("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": false})
-	page.Window.Suspend()
+	_ = page.Hide()
 }
 
 func NewView(o Options) *View {
@@ -455,6 +455,10 @@ func (v *View) event(ctx context.Context, page *engine.Page, e engine.Event) {
 		v.navigated(page, e.Params)
 		return
 	}
+	if e.Method == "Page.loadEventFired" {
+		safe.Go("dashboard history", func() { forget(ctx, page) })
+		return
+	}
 	if e.Method != "Runtime.bindingCalled" {
 		return
 	}
@@ -535,9 +539,6 @@ func (v *View) navigated(page *engine.Page, raw json.RawMessage) {
 	if nav.Frame.Unreachable == "" {
 		v.healing, v.wait = v.failed, 0
 		v.mu.Unlock()
-		if page != nil {
-			_ = page.Call("Page.resetNavigationHistory", nil)
-		}
 		return
 	}
 	v.failed, v.healing = true, false
@@ -547,6 +548,12 @@ func (v *View) navigated(page *engine.Page, raw json.RawMessage) {
 	v.mu.Unlock()
 	slog.Warn("Home Assistant dashboard did not load", "url", nav.Frame.Unreachable, "retry", wait)
 	v.redraw()
+}
+
+func forget(ctx context.Context, page *engine.Page) {
+	if _, err := page.Request(ctx, "Page.resetNavigationHistory", nil); err != nil {
+		slog.Warn("the dashboard page kept its history", "err", err)
+	}
 }
 
 func (v *View) again(page *engine.Page) {

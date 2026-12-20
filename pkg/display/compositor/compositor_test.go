@@ -205,22 +205,14 @@ func TestAWindowShowsItsFramesTitleAndTakesTouch(t *testing.T) {
 		t.Fatal("the touch never reached the client")
 	}
 
-	w.Suspend()
 	drawn := make(chan uint32, 1)
 	surf.Frame().Listener = doneEvents{drawn}
 	surf.Commit()
 	roundTrip(t, cl)
 	select {
 	case <-drawn:
-		t.Fatal("a suspended window answered a frame callback")
 	default:
-	}
-	w.Resume()
-	roundTrip(t, cl)
-	select {
-	case <-drawn:
-	default:
-		t.Fatal("resuming the window left its frame callback unanswered")
+		t.Fatal("the window left its frame callback unanswered")
 	}
 }
 

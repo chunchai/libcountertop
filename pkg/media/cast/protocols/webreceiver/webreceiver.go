@@ -270,9 +270,6 @@ func (r *Receiver) Ended(cast.App) {
 	r.mediaSession, r.page, r.lastStatus = 0, nil, nil
 	r.shown, r.ads = urlplayer.Status{}, adBreaks{}
 	r.unframeLocked()
-	if r.window != nil {
-		r.window.Resume()
-	}
 	r.title, r.state, r.url, r.began = "", "", "", time.Time{}
 	r.mu.Unlock()
 	if page != nil {
@@ -362,7 +359,6 @@ func (r *Receiver) pictured() {
 	if r.window == nil {
 		return
 	}
-	r.window.Resume()
 	if r.unframe == nil {
 		r.unframe = r.window.Frames.Listen(func(f compositor.Frame) { r.framed(back, f) })
 	}
@@ -371,9 +367,6 @@ func (r *Receiver) pictured() {
 func (r *Receiver) unpictured() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.window != nil && r.unframe != nil {
-		r.window.Suspend()
-	}
 	r.unframeLocked()
 }
 

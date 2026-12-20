@@ -62,11 +62,12 @@ type Page struct {
 	Window *compositor.Window
 	Events hook.Hook[Event]
 
-	in      *instance
-	target  string
-	session string
-	done    chan struct{}
-	ended   sync.Once
+	in         *instance
+	target     string
+	management string
+	session    string
+	done       chan struct{}
+	ended      sync.Once
 }
 
 type Event struct {
@@ -75,7 +76,8 @@ type Event struct {
 }
 
 type instance struct {
-	conn *conn
+	conn    *conn
+	opening sync.Mutex
 
 	mu      sync.Mutex
 	startup []string
@@ -287,22 +289,33 @@ func (in *instance) open(ctx context.Context, token string) (*Page, error) {
 		in.mu.Unlock()
 	}()
 
-	raw, err := in.conn.request(ctx, "", "Target.createTarget", map[string]any{
-		"url":       blank(token),
-		"newWindow": true,
-	})
+	in.opening.Lock()
+	defer in.opening.Unlock()
+	management, err := in.create(ctx, map[string]any{"url": blank(token), "newWindow": true})
 	if err != nil {
 		return nil, err
 	}
-	var created struct {
-		ID string `json:"targetId"`
+	var window *compositor.Window
+	limit := time.NewTimer(windowLimit)
+	defer limit.Stop()
+	select {
+	case window = <-found:
+	case <-limit.C:
+		in.closeTarget(management)
+		return nil, fmt.Errorf("engine: no window for %s", token)
+	case <-ctx.Done():
+		in.closeTarget(management)
+		return nil, ctx.Err()
 	}
-	if err := json.Unmarshal(raw, &created); err != nil {
-		return nil, fmt.Errorf("engine: devtools: %w", err)
+	id, err := in.tab(ctx, management)
+	if err != nil {
+		in.closeTarget(management)
+		return nil, err
 	}
-	p := &Page{in: in, target: created.ID, done: make(chan struct{})}
-	raw, err = in.conn.request(ctx, "", "Target.attachToTarget", map[string]any{
-		"targetId": created.ID,
+
+	p := &Page{Window: window, in: in, target: id, management: management, done: make(chan struct{})}
+	raw, err := in.conn.request(ctx, "", "Target.attachToTarget", map[string]any{
+		"targetId": id,
 		"flatten":  true,
 	})
 	if err == nil {
@@ -320,17 +333,9 @@ func (in *instance) open(ctx context.Context, token string) (*Page, error) {
 	in.pages[p.session] = p
 	in.mu.Unlock()
 	p.zone()
-
-	limit := time.NewTimer(windowLimit)
-	defer limit.Stop()
-	select {
-	case p.Window = <-found:
-	case <-limit.C:
+	if err := p.Show(); err != nil {
 		_ = p.Close()
-		return nil, fmt.Errorf("engine: no window for %s", token)
-	case <-ctx.Done():
-		_ = p.Close()
-		return nil, ctx.Err()
+		return nil, err
 	}
 
 	in.mu.Lock()
@@ -341,6 +346,61 @@ func (in *instance) open(ctx context.Context, token string) (*Page, error) {
 		_ = in.conn.call("", "Target.closeTarget", map[string]any{"targetId": id})
 	}
 	return p, nil
+}
+
+func (in *instance) create(ctx context.Context, params map[string]any) (string, error) {
+	raw, err := in.conn.request(ctx, "", "Target.createTarget", params)
+	if err != nil {
+		return "", err
+	}
+	var created struct {
+		ID string `json:"targetId"`
+	}
+	if err := json.Unmarshal(raw, &created); err != nil {
+		return "", fmt.Errorf("engine: devtools: %w", err)
+	}
+	return created.ID, nil
+}
+
+func (in *instance) tab(ctx context.Context, management string) (string, error) {
+	if _, err := in.conn.request(ctx, "", "Target.activateTarget", map[string]any{"targetId": management}); err != nil {
+		return "", err
+	}
+	id, err := in.create(ctx, map[string]any{"url": "about:blank", "background": true})
+	if err != nil {
+		return "", err
+	}
+	want, err := in.window(ctx, management)
+	if err == nil {
+		var got int
+		got, err = in.window(ctx, id)
+		if err == nil && got != want {
+			err = fmt.Errorf("engine: the page opened in window %d, its management tab is in %d", got, want)
+		}
+	}
+	if err != nil {
+		in.closeTarget(id)
+		return "", err
+	}
+	return id, nil
+}
+
+func (in *instance) window(ctx context.Context, target string) (int, error) {
+	raw, err := in.conn.request(ctx, "", "Browser.getWindowForTarget", map[string]any{"targetId": target})
+	if err != nil {
+		return 0, err
+	}
+	var got struct {
+		ID int `json:"windowId"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		return 0, fmt.Errorf("engine: devtools: %w", err)
+	}
+	return got.ID, nil
+}
+
+func (in *instance) closeTarget(id string) {
+	_ = in.conn.call("", "Target.closeTarget", map[string]any{"targetId": id})
 }
 
 func (in *instance) opened(w *compositor.Window) {
@@ -412,13 +472,14 @@ func (in *instance) endTarget(id string) {
 	in.mu.Lock()
 	var ended []*Page
 	for s, p := range in.pages {
-		if p.target == id {
+		if p.target == id || p.management == id {
 			ended = append(ended, p)
 			delete(in.pages, s)
 		}
 	}
 	in.mu.Unlock()
 	for _, p := range ended {
+		_ = p.Close()
 		p.end()
 	}
 }
@@ -483,8 +544,19 @@ func (p *Page) zone() {
 	}
 }
 
+func (p *Page) Show() error { return p.activate(p.target) }
+
+func (p *Page) Hide() error { return p.activate(p.management) }
+
+func (p *Page) activate(target string) error {
+	return p.in.conn.call("", "Target.activateTarget", map[string]any{"targetId": target})
+}
+
 func (p *Page) Close() error {
-	return p.in.conn.call("", "Target.closeTarget", map[string]any{"targetId": p.target})
+	return errors.Join(
+		p.in.conn.call("", "Target.closeTarget", map[string]any{"targetId": p.target}),
+		p.in.conn.call("", "Target.closeTarget", map[string]any{"targetId": p.management}),
+	)
 }
 
 func (p *Page) end() { p.ended.Do(func() { close(p.done) }) }
