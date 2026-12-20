@@ -126,10 +126,10 @@ func New(c Controls, o Dependencies) *Page {
 
 func (p *Page) Close() {
 	p.mu.Lock()
-	dismissed := p.hold != nil
+	dismissed := p.hold != nil && !p.hold.Held()
 	p.mu.Unlock()
 	if dismissed && p.options.Left != nil {
-		p.options.Left()
+		p.options.Left(p.controls())
 	}
 }
 
@@ -332,5 +332,5 @@ func (p *Page) tick() {
 
 type Dependencies struct {
 	Shell *shell.Shell
-	Left  func()
+	Left  func(Controls)
 }

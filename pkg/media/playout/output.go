@@ -310,6 +310,16 @@ func (o *Output) Attend(s *playback.Session) {
 
 func (o *Output) Failed(err error) { o.fail(err, false) }
 
+func (o *Output) release() {
+	o.control.Lock()
+	o.mu.Lock()
+	o.handing = false
+	o.mu.Unlock()
+	o.releaseLocked(nil)
+	o.control.Unlock()
+	o.Attend(nil)
+}
+
 func (o *Output) end() {
 	if o.ended != nil {
 		safe.Go("playout end", o.ended)
@@ -876,11 +886,13 @@ func (c *card) Kind() nowplaying.Kind {
 	return nowplaying.FromCast
 }
 func (c *card) Label() string { return c.p.src.Label() }
+func (c *card) Playback() any { return c.o }
 
 func (c *card) Play()  { c.p.src.Play() }
 func (c *card) Pause() { c.p.src.Pause() }
 
 func (c *card) Stop() {
+	c.o.release()
 	c.p.src.Stop()
 	c.o.end()
 }
@@ -944,6 +956,7 @@ func (b *standby) Now() nowplaying.Now {
 func (b *standby) Playing() (playing, paused bool) { return false, false }
 
 func (b *standby) Kind() nowplaying.Kind { return nowplaying.FromCast }
+func (b *standby) Playback() any         { return b.o }
 
 func (b *standby) Open() bool {
 	b.o.mu.Lock()
@@ -986,7 +999,7 @@ func (b *standby) Label() string {
 
 func (b *standby) Play()     {}
 func (b *standby) Pause()    {}
-func (b *standby) Stop()     { b.o.end() }
+func (b *standby) Stop()     { b.o.release(); b.o.end() }
 func (b *standby) Next()     {}
 func (b *standby) Previous() {}
 
