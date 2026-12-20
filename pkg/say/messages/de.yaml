@@ -90,6 +90,17 @@ actions:
       bare: auflegen
       call: (beende den Anruf|leg den Anruf auf)
       end: (lehne|weise) [den] Anruf ab
+  iptv:
+    _: IPTV schauen
+    account: Richte IPTV zuerst auf diesem Gerät ein
+    channel: Nenne einen Sender
+    ending: auf iptv
+    failed: Der IPTV-Server ist nicht erreichbar
+    playing: '{{.Channel}} läuft'
+    sentence:
+      watch: (schaue|zeige|spiele) {channel}
+      watch_service: (schaue|zeige|spiele) {channel} auf iptv
+    unknown: Ich habe {{.Channel}} bei IPTV nicht gefunden
   personal:
     _: Persönliche Anfragen
     reply:
@@ -150,6 +161,7 @@ actions:
   youtube_tv:
     _: YouTube TV schauen
     channel: Nenne einen Sender oder eine Sendung
+    ending: auf youtube tv
     device: Es gibt kein Gerät namens {{.Device}}
     here:
       _: '{{.Show}} auf {{.Channel}} wird abgespielt'
@@ -158,6 +170,7 @@ actions:
     sentence:
       watch: (schaue|zeige|spiele) {channel}
       watch_on: (schaue|zeige|spiele) {channel} auf [dem] {device}
+      watch_service: (schaue|zeige|spiele) {channel} auf youtube tv
     unknown: Ich habe {{.Channel}} auf YouTube TV gesucht, aber es ist nicht verfügbar oder kann gerade nicht abgespielt werden
     watching:
       _: '{{.Show}} auf {{.Channel}} wird auf {{.Device}} abgespielt'
@@ -1776,6 +1789,9 @@ iptv:
     server:
       _: Server
       help: Adresse des Xtream-Codes-Servers deines IPTV-Anbieters, zum Beispiel tv.example.com:8080; ohne Schema wird http angenommen
+    user_agent:
+      _: User-Agent
+      help: Playername, der bei jeder Anfrage an deinen IPTV-Anbieter gesendet wird
     username:
       _: Benutzername
       help: Benutzername deines IPTV-Kontos
@@ -2016,6 +2032,9 @@ media:
     sendspin:
       _: Sendspin
       help: Betreibt den Sendspin-Player
+    tv:
+      _: Standard-TV-Dienst
+      help: Dienst, der einen Sender abspielt, wenn eine Sprachanfrage keinen nennt
 message:
   close: Schließen
 microphone:
@@ -3114,6 +3133,9 @@ voice:
       call_hangup:
         _: Anruf beenden
         help: Lässt Sätze von Home Assistant Assist wie „auflegen“ einen Anruf beenden oder ablehnen
+      iptv:
+        _: IPTV schauen
+        help: Lässt Sätze von Home Assistant Assist einen IPTV-Sender einschalten
       personal:
         _: Persönliche Anfragen
         help: Lässt Sätze von Home Assistant Assist wie „was steht in meinem Kalender“ oder „setze Milch auf meine Liste“ für die Person handeln, deren Stimme erkannt wurde
