@@ -68,7 +68,7 @@ type View struct {
 
 	mu       sync.Mutex
 	stop     context.CancelFunc
-	page     *engine.Page
+	page     *engine.Hidable
 	base     string
 	shown    string
 	w, h     int
@@ -102,13 +102,11 @@ func (v *View) SetShown(shown bool) {
 	}
 }
 
-func show(page *engine.Page, shown bool) {
+func show(page *engine.Hidable, shown bool) {
 	if shown {
 		_ = page.Show()
-		_ = page.Call("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true})
 		return
 	}
-	_ = page.Call("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": false})
 	_ = page.Hide()
 }
 
@@ -395,7 +393,7 @@ func (v *View) session(ctx context.Context) error {
 	v.mu.Lock()
 	v.base = first.URL
 	v.mu.Unlock()
-	page, err := v.o.Engine.Open(ctx, v.o.Name)
+	page, err := v.o.Engine.OpenHidable(ctx, v.o.Name)
 	if err != nil {
 		return err
 	}
@@ -450,7 +448,7 @@ func (v *View) session(ctx context.Context) error {
 	}
 }
 
-func (v *View) event(ctx context.Context, page *engine.Page, e engine.Event) {
+func (v *View) event(ctx context.Context, page *engine.Hidable, e engine.Event) {
 	if e.Method == "Page.frameNavigated" {
 		v.navigated(page, e.Params)
 		return
@@ -492,7 +490,7 @@ func (v *View) event(ctx context.Context, page *engine.Page, e engine.Event) {
 	}
 }
 
-func (v *View) grant(ctx context.Context, page *engine.Page) {
+func (v *View) grant(ctx context.Context, page *engine.Hidable) {
 	if v.o.Token == nil {
 		answer(page, setToken+"(false)")
 		return
@@ -519,11 +517,11 @@ func (v *View) grant(ctx context.Context, page *engine.Page) {
 	answer(page, fmt.Sprintf("%s(true, %s)", setToken, body))
 }
 
-func answer(page *engine.Page, call string) {
+func answer(page *engine.Hidable, call string) {
 	_ = page.Call("Runtime.evaluate", map[string]any{"expression": "window." + call})
 }
 
-func (v *View) navigated(page *engine.Page, raw json.RawMessage) {
+func (v *View) navigated(page *engine.Hidable, raw json.RawMessage) {
 	var nav struct {
 		Frame struct {
 			ParentID    string `json:"parentId"`
@@ -550,13 +548,13 @@ func (v *View) navigated(page *engine.Page, raw json.RawMessage) {
 	v.redraw()
 }
 
-func forget(ctx context.Context, page *engine.Page) {
+func forget(ctx context.Context, page *engine.Hidable) {
 	if _, err := page.Request(ctx, "Page.resetNavigationHistory", nil); err != nil {
 		slog.Warn("the dashboard page kept its history", "err", err)
 	}
 }
 
-func (v *View) again(page *engine.Page) {
+func (v *View) again(page *engine.Hidable) {
 	v.mu.Lock()
 	current, shown := v.page == page, v.shown
 	v.mu.Unlock()
