@@ -90,6 +90,17 @@ actions:
       bare: hang up
       call: hang up [the] (call|phone)
       end: (end|decline|reject) [the] call
+  iptv:
+    _: 觀看 IPTV
+    account: 請先在此裝置上設定 IPTV
+    channel: 請說出頻道
+    ending: on iptv
+    failed: 無法連線到 IPTV 伺服器
+    playing: 正在播放 {{.Channel}}
+    sentence:
+      watch: (watch|put on) {channel}
+      watch_service: (watch|put on) {channel} on iptv
+    unknown: 我在 IPTV 上找不到 {{.Channel}}
   personal:
     _: 個人請求
     reply:
@@ -151,6 +162,7 @@ actions:
     _: 觀看 YouTube TV
     channel: 請說出頻道或節目
     device: 沒有名為 {{.Device}} 的裝置
+    ending: on youtube tv
     here:
       _: 正在 {{.Channel}} 播放 {{.Show}}
       channel: 正在播放 {{.Channel}}
@@ -158,6 +170,7 @@ actions:
     sentence:
       watch: (watch|put on) {channel}
       watch_on: (watch|put on) {channel} on [the] {device}
+      watch_service: (watch|put on) {channel} on youtube tv
     unknown: 我在 YouTube TV 上找不到 {{.Channel}}，它可能無法使用或目前無法播放
     watching:
       _: 正在 {{.Device}} 的 {{.Channel}} 播放 {{.Show}}
@@ -1782,6 +1795,9 @@ iptv:
     server:
       _: 伺服器
       help: IPTV 供應商的 Xtream Codes 伺服器位址，例如 tv.example.com:8080；未指定通訊協定時預設為 http
+    user_agent:
+      _: 使用者代理程式
+      help: 每次向 IPTV 供應商發出請求時送出的播放器名稱
     username:
       _: 使用者名稱
       help: IPTV 帳戶的使用者名稱
@@ -2022,6 +2038,9 @@ media:
     sendspin:
       _: Sendspin
       help: 執行 Sendspin 播放器
+    tv:
+      _: 預設電視服務
+      help: 語音要求未指定服務時，用來播放頻道的服務
 message:
   close: 關閉
 microphone:
@@ -3132,6 +3151,9 @@ voice:
       call_hangup:
         _: 掛斷來電
         help: 讓「hang up」等 Home Assistant Assist 語句結束或拒絕來電
+      iptv:
+        _: 觀看 IPTV
+        help: 讓 Home Assistant Assist 語句播放 IPTV 頻道
       personal:
         _: 個人請求
         help: 讓「what's on my calendar」或「add milk to my list」等 Home Assistant Assist 語句以比對到聲音者的身分執行
