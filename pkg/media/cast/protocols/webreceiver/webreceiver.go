@@ -180,10 +180,14 @@ func (r *Receiver) open(a cast.App) (*engine.Page, error) {
 	safe.Go("cast web receiver page", func() {
 		<-page.Done()
 		r.mu.Lock()
-		if r.tools == page {
+		lost := r.tools == page
+		if lost {
 			r.tools = nil
 		}
 		r.mu.Unlock()
+		if lost && r.env.End != nil {
+			r.env.End()
+		}
 	})
 	return page, nil
 }

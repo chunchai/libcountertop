@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"log/slog"
 	"net/url"
 	"path/filepath"
@@ -72,7 +73,8 @@ type Page struct {
 
 type Hidable struct {
 	*Page
-	management string
+	management        string
+	managementSession string
 }
 
 type Event struct {
@@ -112,12 +114,16 @@ func (h *Host) Open(ctx context.Context, name string) (*Page, error) {
 	return in.open(ctx, token)
 }
 
-func (h *Host) OpenHidable(ctx context.Context, name string) (*Hidable, error) {
+func (h *Host) OpenHidable(
+	ctx context.Context,
+	name string,
+	background color.Color,
+) (*Hidable, error) {
 	in, token, err := h.begin(ctx, name)
 	if err != nil {
 		return nil, err
 	}
-	return in.openHidable(ctx, token)
+	return in.openHidable(ctx, token, background)
 }
 
 func (h *Host) begin(ctx context.Context, name string) (*instance, string, error) {
@@ -298,21 +304,25 @@ type target struct {
 func (in *instance) open(ctx context.Context, token string) (*Page, error) {
 	in.opening.Lock()
 	defer in.opening.Unlock()
-	first, window, err := in.newWindow(ctx, token)
+	first, window, err := in.newWindow(ctx, token, blank(token))
 	if err != nil {
 		return nil, err
 	}
 	return in.page(ctx, window, first, first)
 }
 
-func (in *instance) openHidable(ctx context.Context, token string) (*Hidable, error) {
+func (in *instance) openHidable(
+	ctx context.Context,
+	token string,
+	background color.Color,
+) (*Hidable, error) {
 	in.opening.Lock()
 	defer in.opening.Unlock()
-	management, window, err := in.newWindow(ctx, token)
+	management, window, err := in.newWindow(ctx, token, painted(token, background))
 	if err != nil {
 		return nil, err
 	}
-	id, err := in.tab(ctx, management)
+	id, err := in.tab(ctx, management, painted("", background))
 	if err != nil {
 		in.closeTarget(management)
 		return nil, err
@@ -321,7 +331,12 @@ func (in *instance) openHidable(ctx context.Context, token string) (*Hidable, er
 	if err != nil {
 		return nil, err
 	}
-	h := &Hidable{Page: p, management: management}
+	managementSession, err := in.attach(ctx, management)
+	if err != nil {
+		_ = p.Close()
+		return nil, err
+	}
+	h := &Hidable{Page: p, management: management, managementSession: managementSession}
 	if err := h.Show(); err != nil {
 		_ = p.Close()
 		return nil, err
@@ -329,7 +344,11 @@ func (in *instance) openHidable(ctx context.Context, token string) (*Hidable, er
 	return h, nil
 }
 
-func (in *instance) newWindow(ctx context.Context, token string) (string, *compositor.Window, error) {
+func (in *instance) newWindow(
+	ctx context.Context,
+	token string,
+	document string,
+) (string, *compositor.Window, error) {
 	found := make(chan *compositor.Window, 1)
 	in.mu.Lock()
 	if in.gone {
@@ -344,7 +363,7 @@ func (in *instance) newWindow(ctx context.Context, token string) (string, *compo
 		in.mu.Unlock()
 	}()
 
-	id, err := in.create(ctx, map[string]any{"url": blank(token), "newWindow": true})
+	id, err := in.create(ctx, map[string]any{"url": document, "newWindow": true})
 	if err != nil {
 		return "", nil, err
 	}
@@ -409,7 +428,7 @@ func (in *instance) create(ctx context.Context, params map[string]any) (string, 
 	return created.ID, nil
 }
 
-func (in *instance) tab(ctx context.Context, management string) (string, error) {
+func (in *instance) tab(ctx context.Context, management string, document string) (string, error) {
 	if _, err := in.conn.request(
 		ctx,
 		"",
@@ -418,7 +437,7 @@ func (in *instance) tab(ctx context.Context, management string) (string, error) 
 	); err != nil {
 		return "", err
 	}
-	id, err := in.create(ctx, map[string]any{"url": "about:blank", "background": true})
+	id, err := in.create(ctx, map[string]any{"url": document, "background": true})
 	if err != nil {
 		return "", err
 	}
@@ -528,6 +547,16 @@ func (in *instance) event(session, method string, params json.RawMessage) {
 		if json.Unmarshal(params, &e) == nil {
 			in.endTarget(e.ID)
 		}
+	case "Target.targetCrashed":
+		var e struct {
+			ID     string `json:"targetId"`
+			Status string `json:"status"`
+			Code   int    `json:"errorCode"`
+		}
+		if json.Unmarshal(params, &e) == nil {
+			slog.Warn("a cast engine page's renderer died", "status", e.Status, "code", e.Code)
+			in.endTarget(e.ID)
+		}
 	case "Target.detachedFromTarget":
 		var e struct {
 			Session string `json:"sessionId"`
@@ -577,6 +606,17 @@ func blank(title string) string {
 	return "data:text/html," + url.PathEscape("<title>"+title)
 }
 
+func painted(title string, background color.Color) string {
+	return "data:text/html," + url.PathEscape(
+		"<title>"+title+"</title><style>html{background:"+hex(background)+"}</style>",
+	)
+}
+
+func hex(c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
+}
+
 func (p *Page) Call(method string, params any) error {
 	return p.in.conn.call(p.session, method, params)
 }
@@ -624,7 +664,14 @@ func (p *Page) zone() {
 
 func (h *Hidable) Show() error { return h.activate(h.target) }
 
-func (h *Hidable) Hide() error { return h.activate(h.management) }
+func (h *Hidable) Hide(background color.Color) error {
+	if err := h.in.conn.call(h.managementSession, "Runtime.evaluate", map[string]any{
+		"expression": `document.documentElement.style.background = "` + hex(background) + `"`,
+	}); err != nil {
+		return err
+	}
+	return h.activate(h.management)
+}
 
 func (h *Hidable) activate(target string) error {
 	return h.in.conn.call("", "Target.activateTarget", map[string]any{"targetId": target})
@@ -633,7 +680,10 @@ func (h *Hidable) activate(target string) error {
 func (p *Page) Close() error {
 	var errs []error
 	for _, tab := range p.tabs {
-		errs = append(errs, p.in.conn.call("", "Target.closeTarget", map[string]any{"targetId": tab}))
+		errs = append(
+			errs,
+			p.in.conn.call("", "Target.closeTarget", map[string]any{"targetId": tab}),
+		)
 	}
 	return errors.Join(errs...)
 }

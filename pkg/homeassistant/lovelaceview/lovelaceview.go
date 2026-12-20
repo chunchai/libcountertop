@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -107,7 +108,12 @@ func show(page *engine.Hidable, shown bool) {
 		_ = page.Show()
 		return
 	}
-	_ = page.Hide()
+	_ = page.Hide(background())
+}
+
+func background() color.Color {
+	bg := gogui.CurrentTheme().Cfg.ColorBackground
+	return color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 0xff}
 }
 
 func NewView(o Options) *View {
@@ -393,13 +399,14 @@ func (v *View) session(ctx context.Context) error {
 	v.mu.Lock()
 	v.base = first.URL
 	v.mu.Unlock()
-	page, err := v.o.Engine.OpenHidable(ctx, v.o.Name)
+	page, err := v.o.Engine.OpenHidable(ctx, v.o.Name, background())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = page.Close() }()
 	defer page.Events.Listen(func(e engine.Event) { v.event(ctx, page, e) })()
 	defer page.Window.Frames.Listen(v.frame)()
+	scheme := currentScheme()
 	for _, call := range []struct {
 		method string
 		params any
@@ -411,14 +418,17 @@ func (v *View) session(ctx context.Context) error {
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": v.chromeScript()}},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": bridge}},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": v.themeScript()}},
+		{"Emulation.setEmulatedMedia", map[string]any{
+			"features": []map[string]string{{"name": "prefers-color-scheme", "value": scheme}},
+		}},
 	} {
-		if err := page.Call(call.method, call.params); err != nil {
-			return err
+		if _, err := page.Request(ctx, call.method, call.params); err != nil {
+			return fmt.Errorf("lovelaceview: %s: %w", call.method, err)
 		}
 	}
 
 	v.mu.Lock()
-	v.page, v.shown = page, v.address()
+	v.page, v.shown, v.scheme = page, v.address(), scheme
 	w, h, shown := v.w, v.h, v.shown
 	show(page, !v.hidden)
 	v.mu.Unlock()
